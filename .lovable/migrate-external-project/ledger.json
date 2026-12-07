@@ -1,0 +1,18 @@
+{
+  "source": "code-archive",
+  "artifact": "SZ-Wealth-Command-Center-Phase1.zip",
+  "capabilities": [
+    {"capability":"application code and screens","source":"single-page Cloudflare Worker workspace; source includes command overview, clients, tasks, team, SOPs, automations, offers, opportunities, payments, payroll, operations hub, messages, shifts, KPIs, people/access","outcome":"migrate","status":"in_progress","next_action":"recreate the workspace in the Lovable app and verify its main flows"},
+    {"capability":"schema","source":"SQLite/D1 records table with section-tagged JSON records and versioning","outcome":"migrate","status":"in_progress","next_action":"create the Cloud schema and access rules"},
+    {"capability":"application records","source":"no database record export attached; source has app-defined starter data","outcome":"migrate","status":"pending","next_action":"after preview, request sanitized CSV or JSON exports of the existing workspace records"},
+    {"capability":"authentication identities","source":"host-platform identity headers; no user export attached","outcome":"migrate","status":"pending","next_action":"after preview, request user identities with original user IDs and emails; preserve profiles and access mappings"},
+    {"capability":"authorization","source":"designated owner, manager and team member access; private payroll, pay rates, finance, billing and direct-message rules","outcome":"migrate","status":"in_progress","next_action":"implement server-checked role access and verify private data boundaries"},
+    {"capability":"uploaded file bytes","source":"worker/logo.webp and encrypted WhatsApp archive payload embedded in worker/archive.js","outcome":"migrate","status":"pending","next_action":"preserve the logo; encrypted WhatsApp archive remains unavailable until its missing key is securely supplied"},
+    {"capability":"external providers","source":"COMMAS, Skool, GoHighLevel, Zapier and DisputeFox appear as operational tracking labels; no provider API calls or credentials detected","outcome":"preserve references","status":"verified","next_action":"none; these systems are not connected by the source app"},
+    {"capability":"public endpoints and callbacks","source":"same-origin /api/workspace, /api/operations and /api/operations/archive; no external callbacks detected","outcome":"migrate internal operations","status":"in_progress","next_action":"replace with authenticated app functions; no external caller contract found"},
+    {"capability":"webhooks and schedules","source":"none detected","outcome":"none present","status":"verified","next_action":"none"},
+    {"capability":"secrets","source":"WHATSAPP_ARCHIVE_KEY is referenced by the encrypted archive feature but is absent from the source export","outcome":"retain feature with secure secret","status":"pending","next_action":"request the archive key through Lovable's secure secret flow before archive verification"},
+    {"capability":"cutover","source":"existing source project hosted as a Sites Worker","outcome":"move to Lovable","status":"pending","next_action":"verify the preview and resolve record, user and archive blockers before cutover"},
+    {"capability":"verification","source":"source portal tests cover role, payroll, shifts, KPI, and profile access behavior","outcome":"retest in Lovable","status":"pending","next_action":"run targeted tests and verify create/read/update behavior and private access boundaries"}
+  ]
+}
