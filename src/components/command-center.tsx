@@ -3,7 +3,7 @@ import { Link, Outlet, useNavigate } from "@tanstack/react-router";
 import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import {
-  Activity, ArrowUpRight, BadgeDollarSign, BookOpen, Bot, CheckSquare, ChevronRight, CircleUser,
+  Activity, ArrowUpRight, BadgeDollarSign, Bell, BookOpen, Bot, CheckSquare, ChevronRight, CircleUser,
   Clock3, FileText, Home, Inbox, LayoutDashboard, LogOut, Menu, MessageSquare, Plus, Settings2,
   ShieldCheck, Users, WalletCards, X,
 } from "lucide-react";
@@ -12,9 +12,9 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { workspaceQueryOptions } from "@/lib/workspace-query";
 import {
-  channels, dateTime, departments, kpiRoles, money, operationsDepartments,
+  canReviewTime, channels, dateTime, departments, kpiRoles, money, operationsDepartments,
   operationsKinds, operationsPriorities, operationsStatuses, operationsWorkflows, scheduleText,
-  sectionConfigs, weekDays, type KpiReport, type OperationsItem, type Profile, type WorkspaceData,
+  sectionConfigs, standardWeeklyHours, weekDays, type KpiReport, type OperationsItem, type Profile, type WorkspaceData,
   type WorkspaceRecord, type WorkspaceValues,
 } from "@/lib/workspace-types";
 import {
@@ -40,8 +40,8 @@ const navigation = [
     ["/offers", "Pricing & offers", FileText, "owner"], ["/opportunities", "Revenue opportunities", ArrowUpRight, "owner"],
   ] },
   { group: "Team workspace", links: [
-    ["/my", "My dashboard", CircleUser], ["/shifts", "Time clock", Clock3], ["/kpis", "Weekly KPIs", Activity],
-    ["/messages", "Messages", Inbox], ["/updates", "Team Updates", MessageSquare],
+    ["/my", "My dashboard", CircleUser], ["/shifts", "Time clock", Clock3], ["/kpis", "Daily & weekly KPIs", Activity],
+    ["/messages", "Messaging Center", Inbox], ["/updates", "Team Updates", MessageSquare],
   ] },
 ] as const;
 
@@ -118,7 +118,7 @@ export function CommandShell() {
       <div className="workspace-content">
         <header className="workspace-topbar">
           <div className="topbar-title"><button className="menu-button" onClick={() => setMenuOpen(true)} aria-label="Open navigation"><Menu /></button><strong>2027 Business Command Center</strong></div>
-          <div className="topbar-actions"><span className="connection"><i />Shared workspace</span><Button variant="outline" size="sm" asChild><Link to="/shifts"><Clock3 />Time clock</Link></Button></div>
+          <div className="topbar-actions"><span className="connection"><i />Shared workspace</span><Link to="/my" className="notification-link" aria-label={`${workspace.notifications.filter((item) => !item.readAt).length} unread alerts`}><Bell />{workspace.notifications.some((item) => !item.readAt) && <span>{workspace.notifications.filter((item) => !item.readAt).length}</span>}</Link><Button variant="outline" size="sm" asChild><Link to="/shifts"><Clock3 />Time clock</Link></Button></div>
         </header>
         <main className="workspace-main">
           {workspace.week.due && !workspace.weeklyKpis.some((report) => report.userId === workspace.userId && report.ending === workspace.week.ending) && <div className="notice">Your weekly KPI report is due. <Link to="/kpis">Open Weekly KPIs <ChevronRight /></Link></div>}
@@ -155,6 +155,17 @@ function RecordRow({ title, detail, side }: { title: ReactNode; detail?: ReactNo
   return <div className="record-row"><div><strong>{title}</strong>{detail && <div className="meta">{detail}</div>}</div>{side}</div>;
 }
 
+function ManagementTimeSummary() {
+  const workspace = useWorkspace();
+  const active = workspace.shifts.filter((shift) => !shift.out);
+  const missingKpis = workspace.shifts.filter((shift) => shift.out && shift.kpiStatus === "Pending");
+  const corrections = workspace.corrections.filter((item) => item.status === "Pending" && canReviewTime(workspace, item.userId));
+  const unapproved = workspace.shifts.filter((shift) => shift.out && shift.reviewStatus !== "Approved" && canReviewTime(workspace, shift.userId));
+  return <Panel title="Team time & KPI review" className="spaced-panel" action={<Link className="panel-link" to="/shifts">Open time review <ChevronRight /></Link>}>
+    <div className="metric-grid"><Metric label="Clocked in now" value={String(active.length)} detail={active.map((shift) => shift.name).join(", ") || "No active shifts"} /><Metric label="Missing daily KPIs" value={String(missingKpis.length)} detail="Clock-out is already recorded" /><Metric label="Pending corrections" value={String(corrections.length)} detail="You cannot approve your own" /><Metric label="Time needing review" value={String(unapproved.length)} detail={workspace.owner ? "Includes Eva’s timesheet" : "Other employees only"} /></div>
+  </Panel>;
+}
+
 export function DashboardPage() {
   const workspace = useWorkspace();
   const all = (section: string) => workspace.records.filter((record) => record.section === section);
@@ -173,6 +184,7 @@ export function DashboardPage() {
   return <>
     <section className="command-hero"><div><div className="eyebrow">SZ Wealth Solutions · 2027</div><h1>Command overview</h1><p>Manage client delivery, team ownership and recurring revenue.</p></div>{workspace.manager && <EditBaselineButton record={all("baseline")[0]} />}<div className="hero-orbit" /></section>
     <div className="metric-grid">{metrics.map(([label, value, detail]) => <section className="metric-card" key={label}><span>{label}</span><strong>{value}</strong><small>{detail}</small></section>)}</div>
+    {workspace.manager && <ManagementTimeSummary />}
     <div className="dashboard-grid">
       <Panel title="Execution queue" action={<Link className="panel-link" to="/tasks">All tasks <ChevronRight /></Link>}>{tasks.length ? tasks.slice(0, 5).map(({ id, data }) => <RecordRow key={id} title={String(data.name)} detail={`${data.owner || "Unassigned"} · ${data.due || "No deadline"}`} side={<StatusPill value={data.status} />} />) : <Empty>All caught up.</Empty>}</Panel>
       <Panel title="Client portfolio" action={<Link className="panel-link" to="/clients">Open lifecycle <ChevronRight /></Link>}>
@@ -286,6 +298,7 @@ function ProfileDialog({ profile, open, onOpenChange }: { profile?: Profile | un
       department: String(values.get("department") ?? ""), kpiRole: String(values.get("kpiRole") ?? "Admin"),
       access: (profile?.access === "owner" ? "owner" : String(values.get("access") ?? "employee")) as "owner" | "manager" | "employee",
       startDate: String(values.get("startDate") ?? ""), active: values.get("active") === "on",
+      expectedWeeklyHours: Number(values.get("expectedWeeklyHours") ?? standardWeeklyHours),
       schedule: { days: values.getAll("days").map(String), start: String(values.get("start") ?? "09:00"), end: String(values.get("end") ?? "17:00"), breakMinutes: Number(values.get("breakMinutes")) },
       rate: { type: String(values.get("rateType") ?? "hourly") as "hourly" | "contractor", amount: String(values.get("rateAmount") ?? "") },
     };
@@ -314,6 +327,7 @@ function ProfileDialog({ profile, open, onOpenChange }: { profile?: Profile | un
     <label>KPI form<select name="kpiRole" defaultValue={profile?.kpiRole ?? "Admin"}>{kpiRoles.map((role) => <option key={role}>{role}</option>)}</select></label>
     <label>Access{profile?.access === "owner" ? <input value="Owner" disabled /> : <select name="access" defaultValue={profile?.access ?? "employee"}><option value="employee">Team member</option><option value="manager">Manager</option></select>}</label>
     <label>Start date<input name="startDate" type="date" defaultValue={profile?.startDate ?? ""} /></label>
+    <label>Expected weekly hours<input name="expectedWeeklyHours" type="number" min="0.25" max="80" step="0.25" required defaultValue={profile?.expectedWeeklyHours ?? standardWeeklyHours} /></label>
     <label>Unpaid break (minutes)<input name="breakMinutes" type="number" min="0" max="180" step="5" required defaultValue={profile?.schedule.breakMinutes ?? 60} /></label>
     <label>Shift start (Eastern)<input name="start" type="time" required defaultValue={profile?.schedule.start ?? "09:00"} /></label>
     <label>Shift end (Eastern)<input name="end" type="time" required defaultValue={profile?.schedule.end ?? "17:00"} /></label>
@@ -321,7 +335,7 @@ function ProfileDialog({ profile, open, onOpenChange }: { profile?: Profile | un
     <label>Pay type<select name="rateType" defaultValue={profile?.rate?.type ?? "hourly"}><option value="hourly">Hourly</option><option value="contractor">Contractor (per deliverable)</option></select></label>
     <label>Rate in USD (owner only)<input name="rateAmount" inputMode="decimal" placeholder="Leave blank if not set" defaultValue={profile?.rate?.amount ?? ""} /></label>
     <label className="checkline wide"><input type="checkbox" name="active" defaultChecked={profile?.active ?? true} />Active team member</label>
-    <div className="expected-hours wide"><Clock3 />Expected weekly hours are calculated from scheduled days minus the unpaid break.</div>
+    <div className="expected-hours wide"><Clock3 />The confirmed team target is 40 hours per week. Recorded unpaid breaks still deduct from worked time; overtime calculations are disabled.</div>
     <div className="form-actions wide"><Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button><Button disabled={saving}>{saving ? "Saving…" : "Save team member"}</Button></div>
   </form></DialogContent></Dialog>;
 }
@@ -386,7 +400,7 @@ export function ShiftsPage() {
   const [clockOutOpen, setClockOutOpen] = useState(false);
   const active = workspace.shifts.find((shift) => shift.userId === workspace.userId && !shift.out);
   async function clockIn() { try { await clock({ data: { out: false } }); await refresh(); toast.success("Clocked in."); } catch (error) { toast.error(error instanceof Error ? error.message : "Could not clock in."); } }
-  async function clockOut(event: FormEvent<HTMLFormElement>) { event.preventDefault(); try { await clock({ data: { out: true, kpi: kpiFromForm(event.currentTarget) } }); await refresh(); setClockOutOpen(false); toast.success("Daily KPIs saved. Clocked out."); } catch (error) { toast.error(error instanceof Error ? error.message : "Could not clock out."); } }
+  async function clockOut(event: FormEvent<HTMLFormElement>) { event.preventDefault(); try { await clock({ data: { out: true } }); await refresh(); setClockOutOpen(false); toast.success("Clock-out recorded."); } catch (error) { toast.error(error instanceof Error ? error.message : "Could not clock out."); } }
   return <>
     <PageHeader title="Time clock" description="Record your shift under your signed-in identity. Times are shown in Eastern time." />
     <Panel title="Your shift"><RecordRow title={active ? "Clocked in" : "Clocked out"} detail={active ? dateTime(active.in) : workspace.name} side={<Button onClick={active ? () => setClockOutOpen(true) : clockIn}><Clock3 />{active ? "Clock out" : "Clock in"}</Button>} /></Panel>

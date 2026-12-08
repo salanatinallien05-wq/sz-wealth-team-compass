@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { KpisPage } from "@/components/command-center";
+import { KpisPage } from "@/components/employee-portal";
 import { workspaceHead } from "@/lib/route-head";
 
 export const Route = createFileRoute("/_authenticated/kpis")({

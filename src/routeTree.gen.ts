@@ -29,6 +29,7 @@ import { Route as AuthenticatedSopsRouteImport } from './routes/_authenticated/s
 import { Route as AuthenticatedTasksRouteImport } from './routes/_authenticated/tasks'
 import { Route as AuthenticatedTeamRouteImport } from './routes/_authenticated/team'
 import { Route as AuthenticatedUpdatesRouteImport } from './routes/_authenticated/updates'
+import { Route as ApiPublicJobsWeeklyKpiReminderRouteImport } from './routes/api/public/jobs/weekly-kpi-reminder'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -131,6 +132,12 @@ const AuthenticatedUpdatesRoute = AuthenticatedUpdatesRouteImport.update({
   path: '/updates',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const ApiPublicJobsWeeklyKpiReminderRoute =
+  ApiPublicJobsWeeklyKpiReminderRouteImport.update({
+    id: '/api/public/jobs/weekly-kpi-reminder',
+    path: '/api/public/jobs/weekly-kpi-reminder',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -152,6 +159,7 @@ export interface FileRoutesByFullPath {
   '/tasks': typeof AuthenticatedTasksRoute
   '/team': typeof AuthenticatedTeamRoute
   '/updates': typeof AuthenticatedUpdatesRoute
+  '/api/public/jobs/weekly-kpi-reminder': typeof ApiPublicJobsWeeklyKpiReminderRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -173,6 +181,7 @@ export interface FileRoutesByTo {
   '/tasks': typeof AuthenticatedTasksRoute
   '/team': typeof AuthenticatedTeamRoute
   '/updates': typeof AuthenticatedUpdatesRoute
+  '/api/public/jobs/weekly-kpi-reminder': typeof ApiPublicJobsWeeklyKpiReminderRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -196,6 +205,7 @@ export interface FileRoutesById {
   '/_authenticated/tasks': typeof AuthenticatedTasksRoute
   '/_authenticated/team': typeof AuthenticatedTeamRoute
   '/_authenticated/updates': typeof AuthenticatedUpdatesRoute
+  '/api/public/jobs/weekly-kpi-reminder': typeof ApiPublicJobsWeeklyKpiReminderRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -219,6 +229,7 @@ export interface FileRouteTypes {
     | '/tasks'
     | '/team'
     | '/updates'
+    | '/api/public/jobs/weekly-kpi-reminder'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -240,6 +251,7 @@ export interface FileRouteTypes {
     | '/tasks'
     | '/team'
     | '/updates'
+    | '/api/public/jobs/weekly-kpi-reminder'
   id:
     | '__root__'
     | '/'
@@ -262,12 +274,14 @@ export interface FileRouteTypes {
     | '/_authenticated/tasks'
     | '/_authenticated/team'
     | '/_authenticated/updates'
+    | '/api/public/jobs/weekly-kpi-reminder'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AuthenticatedRouteRoute: typeof AuthenticatedRouteRouteWithChildren
   AuthRoute: typeof AuthRoute
+  ApiPublicJobsWeeklyKpiReminderRoute: typeof ApiPublicJobsWeeklyKpiReminderRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -412,6 +426,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedUpdatesRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/api/public/jobs/weekly-kpi-reminder': {
+      id: '/api/public/jobs/weekly-kpi-reminder'
+      path: '/api/public/jobs/weekly-kpi-reminder'
+      fullPath: '/api/public/jobs/weekly-kpi-reminder'
+      preLoaderRoute: typeof ApiPublicJobsWeeklyKpiReminderRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -462,6 +483,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AuthenticatedRouteRoute: AuthenticatedRouteRouteWithChildren,
   AuthRoute: AuthRoute,
+  ApiPublicJobsWeeklyKpiReminderRoute: ApiPublicJobsWeeklyKpiReminderRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

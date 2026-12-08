@@ -35,16 +35,52 @@ export type WorkspaceRecord = {
   ownerOnly: boolean;
   managerOnly: boolean;
 };
+export type ShiftBreak = { id: string; shiftId: string; userId: string; startedAt: string; endedAt: string | null };
+export type KpiReport = { completed: number; followUps: number; notes: string };
+export type DailyKpiReport = KpiReport & {
+  completedWork: string;
+  pending: string;
+  blockers: string;
+  support: string;
+  role: string;
+  templateVersion: number;
+};
 export type Shift = {
   id: string;
   userId: string;
   name: string;
   in: string;
   out: string | null;
-  kpi: KpiReport | null;
+  kpi: DailyKpiReport | null;
+  kpiStatus: "Pending" | "Submitted";
+  kpiSubmittedAt: string | null;
+  kpiTemplateId: string | null;
+  reviewStatus: "Pending" | "Approved" | "Needs correction";
+  reviewedBy: string | null;
+  reviewedAt: string | null;
+  reviewNote: string;
+  correctedBreakMinutes: number | null;
+  breaks: ShiftBreak[];
   version: number;
 };
-export type KpiReport = { completed: number; followUps: number; notes: string };
+export type KpiQuestion = { key: "completed" | "followUps" | "completedWork" | "pending" | "blockers" | "support"; label: string; type: "number" | "textarea"; required: boolean };
+export type KpiTemplate = { id: string; role: string; version: number; title: string; questions: KpiQuestion[]; active: boolean; updatedAt: string };
+export type TimeCorrection = {
+  id: string;
+  shiftId: string;
+  userId: string;
+  reason: string;
+  original: { clockIn?: string; clockOut?: string | null; correctedBreakMinutes?: number | null; version?: number };
+  proposedClockIn: string | null;
+  proposedClockOut: string | null;
+  proposedBreakMinutes: number | null;
+  status: "Pending" | "Approved" | "Denied";
+  reviewerId: string | null;
+  reviewedAt: string | null;
+  reviewNote: string;
+  createdAt: string;
+};
+export type AppNotification = { id: string; kind: string; title: string; body: string; href: string; readAt: string | null; createdAt: string };
 export type WeeklyKpi = KpiReport & {
   id: string;
   userId: string;
@@ -85,10 +121,14 @@ export type WorkspaceData = {
   presence: Presence[];
   operations: OperationsItem[];
   operationsAccess: OperationsAccess[];
+  kpiTemplates: KpiTemplate[];
+  corrections: TimeCorrection[];
+  notifications: AppNotification[];
   now: string;
   week: { ending: string; due: boolean };
 };
 
+export const standardWeeklyHours = 40;
 export const kpiRoles = ["Disputes", "Admin", "Consultant", "Billing", "Community", "Tech", "Operations"];
 export const departments = [
   "Admin Department",
@@ -272,6 +312,11 @@ export function reportingWeek(now = new Date()) {
   return { ending: date.toISOString().slice(0, 10), due: weekday === 6 || (weekday === 5 && hour >= 18) };
 }
 
+export function weeklyKpiReminderDue(now = new Date()) {
+  const parts = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", weekday: "short", hour: "2-digit", hourCycle: "h23" }).formatToParts(now);
+  return parts.find((part) => part.type === "weekday")?.value === "Fri" && parts.find((part) => part.type === "hour")?.value === "18";
+}
+
 export function payrollWeek(time: Date) {
   const day = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" }).format(time);
   const date = new Date(`${day}T00:00:00Z`);
@@ -280,6 +325,31 @@ export function payrollWeek(time: Date) {
   if (remaining === 0 && hour >= 17) remaining = 7;
   date.setUTCDate(date.getUTCDate() + remaining);
   return date.toISOString().slice(0, 10);
+}
+
+export function recordedBreakMinutes(shift: Pick<Shift, "breaks" | "correctedBreakMinutes">) {
+  if (shift.correctedBreakMinutes !== null) return shift.correctedBreakMinutes;
+  return shift.breaks.reduce((total, item) => total + (item.endedAt ? Math.max(0, Date.parse(item.endedAt) - Date.parse(item.startedAt)) / 60_000 : 0), 0);
+}
+
+export function netShiftMilliseconds(shift: Pick<Shift, "in" | "out" | "breaks" | "correctedBreakMinutes">) {
+  if (!shift.out) return 0;
+  return Math.max(0, Date.parse(shift.out) - Date.parse(shift.in) - recordedBreakMinutes(shift) * 60_000);
+}
+
+export function isWorkspaceBlocked(owner: boolean, requireProfile: boolean, ownActive: boolean | null) {
+  return !owner && (ownActive === null ? requireProfile : !ownActive);
+}
+
+export function canReviewTime(workspace: { userId: string; owner: boolean; manager: boolean; profiles: ReadonlyArray<Pick<Profile, "userId" | "access">> }, targetUserId: string) {
+  if (workspace.userId === targetUserId) return false;
+  if (workspace.owner) return true;
+  if (!workspace.manager) return false;
+  return workspace.profiles.find((profile) => profile.userId === targetUserId)?.access === "employee";
+}
+
+export function localDateTime(value: string | null | undefined) {
+  return value ? new Date(value).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "—";
 }
 
 export function scheduleText(profile: Profile) {

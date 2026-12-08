@@ -14,6 +14,40 @@ export type Database = {
   }
   public: {
     Tables: {
+      kpi_templates: {
+        Row: {
+          active: boolean
+          id: string
+          questions: NonNullable<Json>
+          role: string
+          title: string
+          updated_at: string
+          updated_by: string | null
+          version: number
+        }
+        ComputedFields: never
+        Insert: {
+          active?: boolean
+          id?: string
+          questions: NonNullable<Json>
+          role: string
+          title: string
+          updated_at?: string
+          updated_by?: string | null
+          version: number
+        }
+        Update: {
+          active?: boolean
+          id?: string
+          questions?: NonNullable<Json>
+          role?: string
+          title?: string
+          updated_at?: string
+          updated_by?: string | null
+          version?: number
+        }
+        Relationships: []
+      }
       message_receipts: {
         Row: {
           message_id: string
@@ -72,6 +106,43 @@ export type Database = {
           id?: string
           recipient_id?: string | null
           sent_at?: string
+        }
+        Relationships: []
+      }
+      notifications: {
+        Row: {
+          body: string
+          created_at: string
+          dedupe_key: string
+          href: string
+          id: string
+          kind: string
+          read_at: string | null
+          title: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          body: string
+          created_at?: string
+          dedupe_key: string
+          href?: string
+          id?: string
+          kind: string
+          read_at?: string | null
+          title: string
+          user_id: string
+        }
+        Update: {
+          body?: string
+          created_at?: string
+          dedupe_key?: string
+          href?: string
+          id?: string
+          kind?: string
+          read_at?: string | null
+          title?: string
+          user_id?: string
         }
         Relationships: []
       }
@@ -229,12 +300,57 @@ export type Database = {
         }
         Relationships: []
       }
+      shift_breaks: {
+        Row: {
+          created_at: string
+          ended_at: string | null
+          id: string
+          shift_id: string
+          started_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          ended_at?: string | null
+          id?: string
+          shift_id: string
+          started_at?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          ended_at?: string | null
+          id?: string
+          shift_id?: string
+          started_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "shift_breaks_shift_id_fkey"
+            columns: ["shift_id"]
+            isOneToOne: false
+            referencedRelation: "shifts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       shifts: {
         Row: {
           clock_in: string
           clock_out: string | null
+          corrected_break_minutes: number | null
           daily_kpi: Json | null
           id: string
+          kpi_status: string
+          kpi_submitted_at: string | null
+          kpi_template_id: string | null
+          kpi_template_version: number | null
+          review_note: string
+          review_status: string
+          reviewed_at: string | null
+          reviewed_by: string | null
           user_id: string
           user_name: string
           version: number
@@ -243,8 +359,17 @@ export type Database = {
         Insert: {
           clock_in?: string
           clock_out?: string | null
+          corrected_break_minutes?: number | null
           daily_kpi?: Json | null
           id?: string
+          kpi_status?: string
+          kpi_submitted_at?: string | null
+          kpi_template_id?: string | null
+          kpi_template_version?: number | null
+          review_note?: string
+          review_status?: string
+          reviewed_at?: string | null
+          reviewed_by?: string | null
           user_id: string
           user_name: string
           version?: number
@@ -252,13 +377,87 @@ export type Database = {
         Update: {
           clock_in?: string
           clock_out?: string | null
+          corrected_break_minutes?: number | null
           daily_kpi?: Json | null
           id?: string
+          kpi_status?: string
+          kpi_submitted_at?: string | null
+          kpi_template_id?: string | null
+          kpi_template_version?: number | null
+          review_note?: string
+          review_status?: string
+          reviewed_at?: string | null
+          reviewed_by?: string | null
           user_id?: string
           user_name?: string
           version?: number
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "shifts_kpi_template_fkey"
+            columns: ["kpi_template_id"]
+            isOneToOne: false
+            referencedRelation: "kpi_templates"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      time_corrections: {
+        Row: {
+          created_at: string
+          id: string
+          original_snapshot: NonNullable<Json>
+          proposed_break_minutes: number | null
+          proposed_clock_in: string | null
+          proposed_clock_out: string | null
+          reason: string
+          review_note: string
+          reviewed_at: string | null
+          reviewer_id: string | null
+          shift_id: string
+          status: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          original_snapshot: NonNullable<Json>
+          proposed_break_minutes?: number | null
+          proposed_clock_in?: string | null
+          proposed_clock_out?: string | null
+          reason: string
+          review_note?: string
+          reviewed_at?: string | null
+          reviewer_id?: string | null
+          shift_id: string
+          status?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          original_snapshot?: NonNullable<Json>
+          proposed_break_minutes?: number | null
+          proposed_clock_in?: string | null
+          proposed_clock_out?: string | null
+          reason?: string
+          review_note?: string
+          reviewed_at?: string | null
+          reviewer_id?: string | null
+          shift_id?: string
+          status?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "time_corrections_shift_id_fkey"
+            columns: ["shift_id"]
+            isOneToOne: false
+            referencedRelation: "shifts"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       user_roles: {
         Row: {
@@ -388,6 +587,7 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      can_review_time: { Args: { _target_user_id: string }; Returns: boolean }
       ensure_current_user: {
         Args: Record<PropertyKey, never>
         Returns: undefined
@@ -414,6 +614,14 @@ export type Database = {
       is_owner: { Args: Record<PropertyKey, never>; Returns: boolean }
       link_auth_user: {
         Args: { _email: string; _user_id: string }
+        Returns: undefined
+      }
+      review_shift: {
+        Args: { _decision: string; _note?: string; _shift_id: string }
+        Returns: undefined
+      }
+      review_time_correction: {
+        Args: { _correction_id: string; _decision: string; _note?: string }
         Returns: undefined
       }
     }

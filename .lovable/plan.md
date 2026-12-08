@@ -7,7 +7,7 @@ Payroll, pay rates, commissions, payouts and company financial reporting remain 
 
 ## Current foundation and changes required
 Confirmed in the current app and saved records:
-- Eight team profiles and separate owner, manager and employee roles exist. Eva is a manager; the seven team sign-in emails and all start dates are still blank. The profiles currently contain a calculated 35-hour weekly default; treat expected hours as **unconfirmed** until Shakivia approves them.
+- Eight team profiles and separate owner, manager and employee roles exist. Eva is a manager; the seven team sign-in emails and all start dates are still blank. Shakivia confirmed a **40-hour expected workweek**; keep it editable per profile and separate from recorded unpaid breaks.
 - Basic clock-in, clock-out, generic KPIs, a weekly KPI tab, private messaging and separate Team Updates screens exist. Clock-out currently records time only after the KPI form is submitted; change this to record the punch immediately and track the report separately as pending.
 - Payroll currently generates when an owner opens the workspace, totals gross shift time and leaves the amount for manual entry. Replace this with scheduled, approval-based payroll.
 - Time off is not implemented. Break events, timesheet approvals, punch corrections, role-specific KPI templates and capacity planning need to be added.
@@ -22,7 +22,7 @@ Estimates are active implementation and testing time after approval, not deliver
 - Match profiles to verified sign-in identities, retain original ownership, and allow missing names/emails/start dates to be completed later without inventing identities.
 - Enforce assigned-role access both on screens and saved records. Eva gets team time review, except her own; Shakivia alone gets finance and pay.
 - Employee dashboard shows personal hours, KPI history, requests and assigned work. Management dashboard shows active shifts, missing punches/KPIs and pending reviews.
-- Mark expected weekly hours pending confirmation. Use Mon–Fri, 9 a.m.–5 p.m. ET and a 60-minute unpaid break as the stated standard schedule, not an unapproved payroll assumption.
+- Set expected weekly hours to the confirmed **40-hour target**, editable per profile. Use Mon–Fri, 9 a.m.–5 p.m. ET and a 60-minute unpaid break as the standard schedule; recorded breaks still deduct from worked time.
 - Test account linking, deactivation, private-data boundaries and direct attempts to change roles.
 
 ### 2. Time clock, corrections and role KPIs — 2–3 working days
@@ -82,7 +82,7 @@ Estimates are active implementation and testing time after approval, not deliver
 ## What Shakivia needs to provide
 **To start:** approval of this build order. No credentials are needed to build the first screens and isolated tests.
 
-**Before team rollout:** full names, sign-in emails and start dates; confirmation of expected weekly hours. Emails can be added later as requested.
+**Before team rollout:** full names, sign-in emails and start dates. Expected weekly hours are confirmed at 40; emails can be added later as requested.
 
 **Before live payroll:** effective dates and hourly rates; commission eligibility/calculation/approval rules; contractor deliverables/rates; paid holiday and leave rules; overtime policy and any rounding rules. No overtime calculation is enabled beforehand.
 

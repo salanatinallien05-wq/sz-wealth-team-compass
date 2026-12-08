@@ -7,6 +7,7 @@ import {
   channels,
   expectedWeeklyHours,
   isFinanceRecord,
+  isWorkspaceBlocked,
   kpiRoles,
   operationsDepartments,
   operationsKinds,
@@ -16,8 +17,11 @@ import {
   payrollWeek,
   reportingWeek,
   sectionConfigs,
+  standardWeeklyHours,
   weekDays,
   type AccessRole,
+  type DailyKpiReport,
+  type KpiQuestion,
   type KpiReport,
   type OperationsItem,
   type Profile,
@@ -41,6 +45,7 @@ type ProfileInput = {
   access: AccessRole;
   startDate: string;
   active: boolean;
+  expectedWeeklyHours?: number | undefined;
   schedule: { days: string[]; start: string; end: string; breakMinutes: number };
   rate?: { type: "hourly" | "contractor"; amount: string };
 };
@@ -70,7 +75,7 @@ async function accessFor(context: Context) {
   const owner = Boolean(roles?.some((row) => row.role === "owner"));
   const manager = owner || Boolean(roles?.some((row) => row.role === "manager"));
   const requireProfile = Boolean(settings?.require_profile);
-  return { owner, manager, requireProfile, own, blocked: !owner && requireProfile && !own?.active };
+  return { owner, manager, requireProfile, own, blocked: isWorkspaceBlocked(owner, requireProfile, own ? own.active : null) };
 }
 
 async function requireOwner(context: Context) {
@@ -102,10 +107,12 @@ function validateProfile(input: ProfileInput) {
   const start = text(input.schedule.start, 5);
   const end = text(input.schedule.end, 5);
   const breakMinutes = Number(input.schedule.breakMinutes);
-  const hours = expectedWeeklyHours(days, start, end, breakMinutes);
+  const scheduledHours = expectedWeeklyHours(days, start, end, breakMinutes);
+  const hours = Number(input.expectedWeeklyHours ?? standardWeeklyHours);
   if (!days.length || !/^([01]\d|2[0-3]):[0-5]\d$/.test(start) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(end) ||
-    !Number.isInteger(breakMinutes) || breakMinutes < 0 || breakMinutes > 180 || !(hours > 0)) {
-    throw new Error("Check the schedule days, start and end times, and unpaid break.");
+    !Number.isInteger(breakMinutes) || breakMinutes < 0 || breakMinutes > 180 || !(scheduledHours > 0) ||
+    !Number.isFinite(hours) || hours <= 0 || hours > 80 || Math.round(hours * 4) !== hours * 4) {
+    throw new Error("Check the schedule, unpaid break and expected weekly hours (up to 80, in quarter-hour steps).");
   }
   if (input.startDate && Number.isNaN(Date.parse(`${input.startDate}T00:00:00Z`))) throw new Error("Enter a valid start date.");
   if (input.rate?.amount) {
@@ -179,13 +186,16 @@ export const getWorkspace = createServerFn({ method: "GET" })
       presence: [],
       operations: [],
       operationsAccess: [],
+      kpiTemplates: [],
+      corrections: [],
+      notifications: [],
       now: new Date().toISOString(),
       week: reportingWeek(),
     };
     if (access.blocked) return empty;
     if (access.owner) await generatePayroll(ctx);
 
-    const [profilesResult, rolesResult, ratesResult, recordsResult, shiftsResult, weeklyResult, messagesResult, receiptsResult, presenceResult, directoryResult, operationsResult, operationsAccessResult] = await Promise.all([
+    const [profilesResult, rolesResult, ratesResult, recordsResult, shiftsResult, weeklyResult, messagesResult, receiptsResult, presenceResult, directoryResult, operationsResult, operationsAccessResult, breaksResult, correctionsResult, templatesResult, notificationsResult] = await Promise.all([
       ctx.supabase.from("profiles").select("*").order("full_name"),
       ctx.supabase.from("user_roles").select("profile_id,user_id,email,role"),
       access.owner ? ctx.supabase.from("pay_rates").select("*") : Promise.resolve({ data: [], error: null }),
@@ -198,10 +208,15 @@ export const getWorkspace = createServerFn({ method: "GET" })
       ctx.supabase.rpc("get_team_directory"),
       ctx.supabase.from("operations_items").select("*"),
       access.owner ? ctx.supabase.from("operations_access").select("*") : Promise.resolve({ data: [], error: null }),
+      ctx.supabase.from("shift_breaks").select("*").order("started_at"),
+      ctx.supabase.from("time_corrections").select("*").order("created_at", { ascending: false }),
+      ctx.supabase.from("kpi_templates").select("*").order("role").order("version", { ascending: false }),
+      ctx.supabase.from("notifications").select("*").order("created_at", { ascending: false }).limit(50),
     ]);
     const firstError = [profilesResult.error, rolesResult.error, ratesResult.error, recordsResult.error, shiftsResult.error,
       weeklyResult.error, messagesResult.error, receiptsResult.error, presenceResult.error, directoryResult.error,
-      operationsResult.error, operationsAccessResult.error].find(Boolean);
+      operationsResult.error, operationsAccessResult.error, breaksResult.error, correctionsResult.error, templatesResult.error,
+      notificationsResult.error].find(Boolean);
     if (firstError) throw new Error(firstError.message);
 
     const roles = rolesResult.data ?? [];
@@ -256,7 +271,18 @@ export const getWorkspace = createServerFn({ method: "GET" })
         name: row.user_name,
         in: row.clock_in,
         out: row.clock_out,
-        kpi: (row.daily_kpi as unknown as KpiReport | null) ?? null,
+        kpi: (row.daily_kpi as unknown as DailyKpiReport | null) ?? null,
+        kpiStatus: row.kpi_status as "Pending" | "Submitted",
+        kpiSubmittedAt: row.kpi_submitted_at,
+        kpiTemplateId: row.kpi_template_id,
+        reviewStatus: row.review_status as "Pending" | "Approved" | "Needs correction",
+        reviewedBy: row.reviewed_by,
+        reviewedAt: row.reviewed_at,
+        reviewNote: row.review_note,
+        correctedBreakMinutes: row.corrected_break_minutes,
+        breaks: (breaksResult.data ?? []).filter((item) => item.shift_id === row.id).map((item) => ({
+          id: item.id, shiftId: item.shift_id, userId: item.user_id, startedAt: item.started_at, endedAt: item.ended_at,
+        })),
         version: row.version,
       })),
       weeklyKpis: (weeklyResult.data ?? []).map((row) => ({
@@ -282,6 +308,20 @@ export const getWorkspace = createServerFn({ method: "GET" })
       presence: (presenceResult.data ?? []).map((row) => ({ userId: row.user_id, name: row.user_name, at: row.active_at })),
       operations: (operationsResult.data ?? []) as unknown as OperationsItem[],
       operationsAccess: (operationsAccessResult.data ?? []).map((row) => ({ email: row.email, departments: row.departments })),
+      kpiTemplates: (templatesResult.data ?? []).map((row) => ({
+        id: row.id, role: row.role, version: row.version, title: row.title,
+        questions: row.questions as unknown as KpiQuestion[], active: row.active, updatedAt: row.updated_at,
+      })),
+      corrections: (correctionsResult.data ?? []).map((row) => ({
+        id: row.id, shiftId: row.shift_id, userId: row.user_id, reason: row.reason,
+        original: row.original_snapshot as unknown as { clockIn?: string; clockOut?: string | null; correctedBreakMinutes?: number | null; version?: number },
+        proposedClockIn: row.proposed_clock_in, proposedClockOut: row.proposed_clock_out,
+        proposedBreakMinutes: row.proposed_break_minutes, status: row.status as "Pending" | "Approved" | "Denied",
+        reviewerId: row.reviewer_id, reviewedAt: row.reviewed_at, reviewNote: row.review_note, createdAt: row.created_at,
+      })),
+      notifications: (notificationsResult.data ?? []).map((row) => ({
+        id: row.id, kind: row.kind, title: row.title, body: row.body, href: row.href, readAt: row.read_at, createdAt: row.created_at,
+      })),
     };
   });
 
@@ -350,7 +390,7 @@ export const saveTeamProfile = createServerFn({ method: "POST" })
       shift_start: checked.start,
       shift_end: checked.end,
       break_minutes: checked.breakMinutes,
-      expected_weekly_hours: checked.hours,
+      expected_weekly_hours: checked.hours ?? standardWeeklyHours,
       active: input.active !== false,
       updated_at: new Date().toISOString(),
     };
@@ -387,7 +427,7 @@ export const savePortalSettings = createServerFn({ method: "POST" })
 
 export const clockShift = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: { out: boolean; kpi?: KpiReport }) => input)
+  .inputValidator((input: { out: boolean }) => input)
   .handler(async ({ data, context }) => {
     const ctx = context as Context;
     const access = await accessFor(ctx);
@@ -395,14 +435,156 @@ export const clockShift = createServerFn({ method: "POST" })
     const { data: open } = await ctx.supabase.from("shifts").select("*").eq("user_id", ctx.userId).is("clock_out", null).maybeSingle();
     if (data.out) {
       if (!open) throw new Error("No open shift.");
-      const kpi = validateKpi(data.kpi as KpiReport);
-      const { error } = await ctx.supabase.from("shifts").update({ clock_out: new Date().toISOString(), daily_kpi: kpi as unknown as NonNullable<Json>, version: open.version + 1 }).eq("id", open.id).is("clock_out", null);
+      const now = new Date().toISOString();
+      const { data: closed, error } = await ctx.supabase.from("shifts").update({ clock_out: now, kpi_status: "Pending", version: open.version + 1 }).eq("id", open.id).is("clock_out", null).select("id");
+      if (error) throw new Error(error.message);
+      if (!closed?.length) throw new Error("This shift was already closed. Refresh to see the recorded punch.");
+      const { error: breakError } = await ctx.supabase.from("shift_breaks").update({ ended_at: now }).eq("shift_id", open.id).eq("user_id", ctx.userId).is("ended_at", null);
+      if (breakError) throw new Error("Clock-out was recorded, but the open break needs a correction review.");
+      return { ok: true, shiftId: open.id };
+    }
+    if (open) throw new Error("You already have an open shift.");
+    const { data: inserted, error } = await ctx.supabase.from("shifts").insert({ user_id: ctx.userId, user_name: access.own?.full_name || emailFrom(ctx) }).select("id").single();
+    if (error) throw new Error(error.message);
+    return { ok: true, shiftId: inserted.id };
+  });
+
+export const setShiftBreak = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: { start: boolean }) => input)
+  .handler(async ({ data, context }) => {
+    const ctx = context as Context;
+    const access = await accessFor(ctx);
+    if (access.blocked) throw new Error("Your account has not been set up yet.");
+    const { data: openShift } = await ctx.supabase.from("shifts").select("id").eq("user_id", ctx.userId).is("clock_out", null).maybeSingle();
+    if (!openShift) throw new Error("Clock in before tracking a break.");
+    const { data: openBreak } = await ctx.supabase.from("shift_breaks").select("*").eq("shift_id", openShift.id).is("ended_at", null).maybeSingle();
+    if (data.start) {
+      if (openBreak) throw new Error("You already have an open break.");
+      const { error } = await ctx.supabase.from("shift_breaks").insert({ shift_id: openShift.id, user_id: ctx.userId });
       if (error) throw new Error(error.message);
     } else {
-      if (open) throw new Error("You already have an open shift.");
-      const { error } = await ctx.supabase.from("shifts").insert({ user_id: ctx.userId, user_name: access.own?.full_name || emailFrom(ctx) });
+      if (!openBreak) throw new Error("No open break.");
+      const { error } = await ctx.supabase.from("shift_breaks").update({ ended_at: new Date().toISOString() }).eq("id", openBreak.id).is("ended_at", null);
       if (error) throw new Error(error.message);
     }
+    return { ok: true };
+  });
+
+function validateDailyKpi(value: DailyKpiReport): DailyKpiReport {
+  const base = validateKpi(value);
+  const completedWork = text(value?.completedWork, 2000);
+  const pending = text(value?.pending, 2000);
+  const blockers = text(value?.blockers, 2000);
+  const support = text(value?.support, 2000);
+  if (!completedWork || !pending || !blockers || !support) throw new Error("Complete every daily KPI question; enter None when there is no blocker or support need.");
+  return { ...base, completedWork, pending, blockers, support, role: text(value.role, 30), templateVersion: Number(value.templateVersion) || 1 };
+}
+
+export const submitDailyKpi = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: { shiftId: string; templateId: string; report: DailyKpiReport }) => input)
+  .handler(async ({ data, context }) => {
+    const ctx = context as Context;
+    const access = await accessFor(ctx);
+    if (access.blocked || !access.own) throw new Error("An active team profile is required for role KPIs.");
+    const [{ data: shift }, { data: template }] = await Promise.all([
+      ctx.supabase.from("shifts").select("id,clock_out,version").eq("id", data.shiftId).eq("user_id", ctx.userId).maybeSingle(),
+      ctx.supabase.from("kpi_templates").select("*").eq("id", data.templateId).eq("active", true).maybeSingle(),
+    ]);
+    if (!shift?.clock_out) throw new Error("Clock out before submitting this daily KPI.");
+    if (!template || template.role !== access.own.kpi_role) throw new Error("Use the active KPI form assigned to your role.");
+    const checked = validateDailyKpi(data.report);
+    const report: DailyKpiReport = { ...checked, role: template.role, templateVersion: template.version };
+    const { error } = await ctx.supabase.from("shifts").update({
+      daily_kpi: report as unknown as NonNullable<Json>, kpi_status: "Submitted", kpi_submitted_at: new Date().toISOString(),
+      kpi_template_id: template.id, kpi_template_version: template.version, version: shift.version + 1,
+    }).eq("id", shift.id).eq("user_id", ctx.userId);
+    if (error) throw new Error(error.message);
+    return { ok: true };
+  });
+
+function optionalTimestamp(value: string | undefined) {
+  const clean = text(value, 40);
+  if (!clean) return null;
+  const parsed = Date.parse(clean);
+  if (!Number.isFinite(parsed)) throw new Error("Enter valid correction dates and times.");
+  return new Date(parsed).toISOString();
+}
+
+export const requestTimeCorrection = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: { shiftId: string; reason: string; clockIn?: string | undefined; clockOut?: string | undefined; breakMinutes?: number | undefined }) => input)
+  .handler(async ({ data, context }) => {
+    const ctx = context as Context;
+    const access = await accessFor(ctx);
+    if (access.blocked) throw new Error("Your account has not been set up yet.");
+    const reason = text(data.reason, 1000);
+    if (reason.length < 3) throw new Error("Explain why this correction is needed.");
+    const clockIn = optionalTimestamp(data.clockIn);
+    const clockOut = optionalTimestamp(data.clockOut);
+    const breakMinutes = data.breakMinutes === undefined || !Number.isFinite(data.breakMinutes) ? null : Math.round(data.breakMinutes);
+    if (breakMinutes !== null && (breakMinutes < 0 || breakMinutes > 1440)) throw new Error("Break minutes must be between 0 and 1440.");
+    if (!clockIn && !clockOut && breakMinutes === null) throw new Error("Enter at least one corrected value.");
+    const { data: inserted, error } = await ctx.supabase.from("time_corrections").insert({
+      shift_id: data.shiftId, user_id: ctx.userId, reason, original_snapshot: {}, proposed_clock_in: clockIn, proposed_clock_out: clockOut, proposed_break_minutes: breakMinutes,
+    }).select("id").single();
+    if (error) throw new Error(error.message);
+    return { ok: true, id: inserted.id };
+  });
+
+export const reviewShift = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: { shiftId: string; decision: "Approved" | "Needs correction"; note?: string | undefined }) => input)
+  .handler(async ({ data, context }) => {
+    const ctx = context as Context;
+    if (accessBlocked(await accessFor(ctx))) throw new Error("Your account has not been set up yet.");
+    const { error } = await ctx.supabase.rpc("review_shift", { _shift_id: data.shiftId, _decision: data.decision, _note: text(data.note, 1000) });
+    if (error) throw new Error(error.message);
+    return { ok: true };
+  });
+
+export const reviewTimeCorrection = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: { correctionId: string; decision: "Approved" | "Denied"; note?: string | undefined }) => input)
+  .handler(async ({ data, context }) => {
+    const ctx = context as Context;
+    if (accessBlocked(await accessFor(ctx))) throw new Error("Your account has not been set up yet.");
+    const { error } = await ctx.supabase.rpc("review_time_correction", { _correction_id: data.correctionId, _decision: data.decision, _note: text(data.note, 1000) });
+    if (error) throw new Error(error.message);
+    return { ok: true };
+  });
+
+function accessBlocked(access: { blocked: boolean }) { return access.blocked; }
+
+export const markNotificationsRead = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const ctx = context as Context;
+    const { error } = await ctx.supabase.from("notifications").update({ read_at: new Date().toISOString() }).eq("user_id", ctx.userId).is("read_at", null);
+    if (error) throw new Error(error.message);
+    return { ok: true };
+  });
+
+export const saveKpiTemplate = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: { role: string; questions: KpiQuestion[] }) => input)
+  .handler(async ({ data, context }) => {
+    const ctx = context as Context;
+    const access = await accessFor(ctx);
+    if (access.blocked || !access.manager) throw new Error("Manager access required.");
+    if (!kpiRoles.includes(data.role) || data.questions.length !== 6) throw new Error("Choose a valid role and complete all six questions.");
+    const keys = ["completed", "followUps", "completedWork", "pending", "blockers", "support"];
+    const questions = data.questions.map((question, index) => {
+      const label = text(question.label, 140);
+      if (question.key !== keys[index] || !label || question.type !== (index < 2 ? "number" : "textarea")) throw new Error("The KPI form fields are invalid.");
+      return { key: keys[index], label, type: question.type, required: true } as KpiQuestion;
+    });
+    const { data: current } = await ctx.supabase.from("kpi_templates").select("version").eq("role", data.role).order("version", { ascending: false }).limit(1).maybeSingle();
+    const { error: deactivateError } = await ctx.supabase.from("kpi_templates").update({ active: false, updated_at: new Date().toISOString(), updated_by: ctx.userId }).eq("role", data.role).eq("active", true);
+    if (deactivateError) throw new Error(deactivateError.message);
+    const { error } = await ctx.supabase.from("kpi_templates").insert({ role: data.role, version: (current?.version ?? 0) + 1, title: `${data.role} daily KPI`, questions: questions as unknown as NonNullable<Json>, updated_by: ctx.userId });
+    if (error) throw new Error(error.message);
     return { ok: true };
   });
 
