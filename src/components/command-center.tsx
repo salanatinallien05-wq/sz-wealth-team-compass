@@ -299,7 +299,7 @@ function ProfileDialog({ profile, open, onOpenChange }: { profile?: Profile | un
       access: (profile?.access === "owner" ? "owner" : String(values.get("access") ?? "employee")) as "owner" | "manager" | "employee",
       startDate: String(values.get("startDate") ?? ""), active: values.get("active") === "on",
       expectedWeeklyHours: Number(values.get("expectedWeeklyHours") ?? standardWeeklyHours),
-      schedule: { days: values.getAll("days").map(String), start: String(values.get("start") ?? "09:00"), end: String(values.get("end") ?? "17:00"), breakMinutes: Number(values.get("breakMinutes")) },
+      schedule: { days: values.getAll("days").map(String), start: String(values.get("start") ?? "09:00"), end: String(values.get("end") ?? "18:00"), breakMinutes: Number(values.get("breakMinutes")) },
       rate: { type: String(values.get("rateType") ?? "hourly") as "hourly" | "contractor", amount: String(values.get("rateAmount") ?? "") },
     };
     setSaving(true);
@@ -330,7 +330,7 @@ function ProfileDialog({ profile, open, onOpenChange }: { profile?: Profile | un
     <label>Expected weekly hours<input name="expectedWeeklyHours" type="number" min="0.25" max="80" step="0.25" required defaultValue={profile?.expectedWeeklyHours ?? standardWeeklyHours} /></label>
     <label>Unpaid break (minutes)<input name="breakMinutes" type="number" min="0" max="180" step="5" required defaultValue={profile?.schedule.breakMinutes ?? 60} /></label>
     <label>Shift start (Eastern)<input name="start" type="time" required defaultValue={profile?.schedule.start ?? "09:00"} /></label>
-    <label>Shift end (Eastern)<input name="end" type="time" required defaultValue={profile?.schedule.end ?? "17:00"} /></label>
+    <label>Shift end (Eastern)<input name="end" type="time" required defaultValue={profile?.schedule.end ?? "18:00"} /></label>
     <fieldset className="wide schedule-days"><legend>Scheduled days</legend>{weekDays.map((day) => <label className="checkline" key={day}><input type="checkbox" name="days" value={day} defaultChecked={(profile?.schedule.days ?? weekDays.slice(0, 5)).includes(day)} />{day}</label>)}</fieldset>
     <label>Pay type<select name="rateType" defaultValue={profile?.rate?.type ?? "hourly"}><option value="hourly">Hourly</option><option value="contractor">Contractor (per deliverable)</option></select></label>
     <label>Rate in USD (owner only)<input name="rateAmount" inputMode="decimal" placeholder="Leave blank if not set" defaultValue={profile?.rate?.amount ?? ""} /></label>

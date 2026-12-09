@@ -15,6 +15,13 @@
       "when": 1796742204273,
       "tag": "0001_employee_time_reviews_and_role_kpis",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796825583316,
+      "tag": "0002_standard_schedule_nine_to_six",
+      "breakpoints": true
     }
   ]
 }

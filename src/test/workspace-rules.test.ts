@@ -3,8 +3,8 @@ import { describe, expect, it } from "vitest";
 import { canReviewTime, expectedWeeklyHours, isFinanceRecord, isWorkspaceBlocked, netShiftMilliseconds, payrollWeek, reportingWeek, sectionConfigs, standardWeeklyHours, weeklyKpiReminderDue } from "@/lib/workspace-types";
 
 describe("Command Center access and schedule rules", () => {
-  it("calculates 35 expected hours for five 9–5 days with a 60-minute unpaid break", () => {
-    expect(expectedWeeklyHours(["Mon", "Tue", "Wed", "Thu", "Fri"], "09:00", "17:00", 60)).toBe(35);
+  it("calculates 40 expected hours for five 9–6 days with a 60-minute unpaid break", () => {
+    expect(expectedWeeklyHours(["Mon", "Tue", "Wed", "Thu", "Fri"], "09:00", "18:00", 60)).toBe(40);
   });
 
   it("keeps payroll, payments, offers and opportunities owner-only", () => {

@@ -22,7 +22,7 @@ Estimates are active implementation and testing time after approval, not deliver
 - Match profiles to verified sign-in identities, retain original ownership, and allow missing names/emails/start dates to be completed later without inventing identities.
 - Enforce assigned-role access both on screens and saved records. Eva gets team time review, except her own; Shakivia alone gets finance and pay.
 - Employee dashboard shows personal hours, KPI history, requests and assigned work. Management dashboard shows active shifts, missing punches/KPIs and pending reviews.
-- Set expected weekly hours to the confirmed **40-hour target**, editable per profile. Use Mon–Fri, 9 a.m.–5 p.m. ET and a 60-minute unpaid break as the standard schedule; recorded breaks still deduct from worked time.
+- Set expected weekly hours to the confirmed **40-hour target**, editable per profile. Use Mon–Fri, 9 a.m.–6 p.m. ET and a 60-minute unpaid break as the standard schedule; recorded breaks still deduct from worked time.
 - Test account linking, deactivation, private-data boundaries and direct attempts to change roles.
 
 ### 2. Time clock, corrections and role KPIs — 2–3 working days
